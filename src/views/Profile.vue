@@ -1,11 +1,24 @@
 <template>
   <div class="profile-view">
     <!-- 狀態 1：載入中提示 -->
-    <div v-if="!profile?.name" class="loading-state">
+    <div v-if="isProfileLoading" class="loading-state">
       <p>正在載入個人簡介...</p>
     </div>
 
-    <!-- 狀態 2：資料載入完成 -->
+    <!-- 狀態 2：連線失敗提示 -->
+    <div v-else-if="profileError" class="error-state">
+      <p>{{ profileError }}</p>
+      <button type="button" class="retry-button" @click="retryFetchProfile">
+        重新載入
+      </button>
+    </div>
+
+    <!-- 狀態 3：空資料提示 -->
+    <div v-else-if="!hasProfileContent" class="empty-state">
+      <p>目前尚無個人簡介資料。</p>
+    </div>
+
+    <!-- 狀態 4：資料載入完成 -->
     <template v-else>
       <!-- 1. 關於我區塊 (卡片化焦點呈現) -->
       <section class="content-section" v-if="profile?.bio">
@@ -69,13 +82,17 @@ export default {
 import { inject, computed } from 'vue'
 
 const profile = inject('profile')
+const isProfileLoading = inject('isProfileLoading')
+const profileError = inject('profileError')
+const retryFetchProfile = inject('retryFetchProfile')
 
 // 安全解析技能欄位
 const parsedSkills = computed(() => {
   if (!profile.value?.skills) return []
   if (Array.isArray(profile.value.skills)) return profile.value.skills
   try {
-    return JSON.parse(profile.value.skills)
+    const parsed = JSON.parse(profile.value.skills)
+    return Array.isArray(parsed) ? parsed : []
   } catch (err) {
     console.error('解析 skills 失敗:', err)
     return []
@@ -87,12 +104,21 @@ const parsedCompetitions = computed(() => {
   if (!profile.value?.competitions) return []
   if (Array.isArray(profile.value.competitions)) return profile.value.competitions
   try {
-    return JSON.parse(profile.value.competitions)
+    const parsed = JSON.parse(profile.value.competitions)
+    return Array.isArray(parsed) ? parsed : []
   } catch (err) {
     console.error('解析 competitions 失敗:', err)
     return []
   }
 })
+
+const hasProfileContent = computed(() =>
+  Boolean(
+    profile?.value?.bio ||
+      parsedSkills.value.length ||
+      parsedCompetitions.value.length
+  )
+)
 
 // 🌟 自動為常見技術匹配 FontAwesome 圖示
 const getSkillIcon = (skillName) => {

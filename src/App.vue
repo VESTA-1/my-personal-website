@@ -42,7 +42,8 @@
       <div class="sidebar-footer">
         <!-- GitHub 外部連結 -->
         <a
-          :href="profile?.github_url || '#'"
+          :href="profile?.github_url || undefined"
+          :tabindex="profile?.github_url ? undefined : -1"
           :class="['social-button', { 'is-disabled': !profile?.github_url }]"
           target="_blank"
           rel="noopener noreferrer"
@@ -55,7 +56,8 @@
         <!-- 點擊一鍵複製 Email -->
         <button
           type="button"
-          :class="['social-button', { 'is-disabled': !profile?.email }]"
+          :disabled="!profile?.email"
+          :class="['social-button', { 'is-disabled': !profile?.email, 'is-copied': isCopied }]"
           :aria-label="profile?.email ? `複製 Email: ${profile.email}` : 'Email'"
           @click="copyEmail"
         >
@@ -79,21 +81,27 @@
 </template>
 
 <script setup>
-import { ref, provide, onMounted } from 'vue'
+import { ref, provide, onMounted, onUnmounted } from 'vue'
 
 // 🌟 1. 精準對齊資料庫欄位結構
-const profile = ref({
+const createDefaultProfile = () => ({
   name: '',
   title: '',
   bio: '',
   skills: [],
+  competitions: [],
   avatar_url: '',
   github_url: '',
   email: ''
 })
 
+const profile = ref(createDefaultProfile())
+const isProfileLoading = ref(true)
+const profileError = ref(null)
+
 const imageLoadError = ref(false)
 const isCopied = ref(false)
+let copyTimer = null
 
 const handleAvatarError = () => {
   console.warn('頭像載入失敗，切換至文字占位')
@@ -105,11 +113,44 @@ const copyEmail = async () => {
   try {
     await navigator.clipboard.writeText(profile.value.email)
     isCopied.value = true
-    setTimeout(() => {
+    if (copyTimer) {
+      clearTimeout(copyTimer)
+    }
+    copyTimer = setTimeout(() => {
       isCopied.value = false
+      copyTimer = null
     }, 2000)
   } catch (err) {
     console.error('複製失敗:', err)
+  }
+}
+
+const fetchProfile = async () => {
+  try {
+    isProfileLoading.value = true
+    profileError.value = null
+
+    const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8787').replace(/\/+$/, '')
+    const res = await fetch(`${apiUrl}/api/profile`)
+
+    if (!res.ok) {
+      throw new Error(`無法取得個人簡介 (狀態碼: ${res.status})`)
+    }
+
+    const data = await res.json()
+    const profileData = Array.isArray(data) ? data[0] : data
+
+    if (profileData && typeof profileData === 'object') {
+      profile.value = { ...createDefaultProfile(), ...profileData }
+      imageLoadError.value = false
+    } else {
+      profile.value = createDefaultProfile()
+    }
+  } catch (error) {
+    console.error('Profile API 載入失敗:', error)
+    profileError.value = '無法載入個人簡介資料，請確認後端伺服器是否正常運行。'
+  } finally {
+    isProfileLoading.value = false
   }
 }
 
@@ -118,20 +159,20 @@ const navItems = [
   { path: '/projects', label: '專案介紹' }
 ]
 
-// 🌟 共享 profile 給 Profile.vue 等視圖
+// 🌟 共享 profile 與載入狀態給 Profile.vue 等視圖
 provide('profile', profile)
+provide('isProfileLoading', isProfileLoading)
+provide('profileError', profileError)
+provide('retryFetchProfile', fetchProfile)
 
-onMounted(async () => {
-  try {
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8787'
-    const res = await fetch(`${apiUrl}/api/profile`)
-    if (res.ok) {
-      const data = await res.json()
-      profile.value = Array.isArray(data) ? data[0] : data
-      imageLoadError.value = false
-    }
-  } catch (error) {
-    console.error('Profile API 載入失敗:', error)
+onMounted(() => {
+  fetchProfile()
+})
+
+onUnmounted(() => {
+  if (copyTimer) {
+    clearTimeout(copyTimer)
+    copyTimer = null
   }
 })
 </script>
