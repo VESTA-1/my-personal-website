@@ -42,7 +42,8 @@
       <div class="sidebar-footer">
         <!-- GitHub 外部連結 -->
         <a
-          :href="profile?.github_url || '#'"
+          :href="profile?.github_url || undefined"
+          :tabindex="profile?.github_url ? undefined : -1"
           :class="['social-button', { 'is-disabled': !profile?.github_url }]"
           target="_blank"
           rel="noopener noreferrer"
@@ -55,7 +56,8 @@
         <!-- 點擊一鍵複製 Email -->
         <button
           type="button"
-          :class="['social-button', { 'is-disabled': !profile?.email }]"
+          :disabled="!profile?.email"
+          :class="['social-button', { 'is-disabled': !profile?.email, 'is-copied': isCopied }]"
           :aria-label="profile?.email ? `複製 Email: ${profile.email}` : 'Email'"
           @click="copyEmail"
         >

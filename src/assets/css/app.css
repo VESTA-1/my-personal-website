@@ -271,7 +271,8 @@ button.social-button:focus {
   z-index: 100;
 }
 
-.social-button:hover .social-tooltip {
+.social-button:hover .social-tooltip,
+.social-button.is-copied .social-tooltip {
   opacity: 1;
   visibility: visible;
   transform: translateX(-50%) translateY(0);
