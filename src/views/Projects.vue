@@ -13,6 +13,9 @@
     <!-- 連線錯誤提示 -->
     <div v-else-if="error" class="error-state">
       <p>{{ error }}</p>
+      <button type="button" class="retry-button" @click="fetchProjects">
+        重新載入
+      </button>
     </div>
 
     <!-- 空資料提示 -->
