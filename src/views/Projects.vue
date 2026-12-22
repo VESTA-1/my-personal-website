@@ -1,9 +1,5 @@
 <template>
   <div class="projects-view">
-    <!-- 頁面標題 -->
-    <header class="section-header">
-      <h2 class="section-title">專案介紹</h2>
-    </header>
 
     <!-- 載入中狀態 -->
     <div v-if="isLoading" class="loading-state">
@@ -26,18 +22,21 @@
     <!-- 專案卡片網格 -->
     <div v-else class="project-grid">
       <article 
-        v-for="project in projects" 
-        :key="project.id || project.title" 
+        v-for="(project, index) in projects" 
+        :key="getProjectKey(project, index)" 
         class="project-card"
       >
         <!-- 專案預覽圖 (若資料庫有提供 image_url) -->
-        <div v-if="project.image_url" class="project-image-container">
+        <div
+          v-if="project.image_url && !failedImages.has(getProjectKey(project, index))"
+          class="project-image-container"
+        >
           <img 
             :src="project.image_url" 
             :alt="project.title"
             class="project-image"
             loading="lazy"
-            @error="onImageError"
+            @error="onImageError(getProjectKey(project, index))"
           />
         </div>
 
@@ -97,19 +96,22 @@ import { ref, onMounted } from 'vue'
 const projects = ref([])
 const isLoading = ref(true)
 const error = ref(null)
+const failedImages = ref(new Set())
 
-const onImageError = (event) => {
-  const container = event.target.closest('.project-image-container')
-  if (container) {
-    container.style.display = 'none'
-  }
+const getProjectKey = (project, index) => project.id ?? project.title ?? index
+
+const onImageError = (key) => {
+  const next = new Set(failedImages.value)
+  next.add(key)
+  failedImages.value = next
 }
 
 const getTechStack = (project) => {
   if (!project.tech_stack) return []
   if (Array.isArray(project.tech_stack)) return project.tech_stack
   try {
-    return JSON.parse(project.tech_stack)
+    const parsed = JSON.parse(project.tech_stack)
+    return Array.isArray(parsed) ? parsed : []
   } catch {
     return []
   }
@@ -125,8 +127,9 @@ const fetchProjects = async () => {
   try {
     isLoading.value = true
     error.value = null
+    failedImages.value = new Set()
 
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8787'
+    const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8787').replace(/\/+$/, '')
     const res = await fetch(`${apiUrl}/api/projects`)
 
     if (!res.ok) {
@@ -134,9 +137,10 @@ const fetchProjects = async () => {
     }
 
     const data = await res.json()
-    projects.value = data
+    const list = Array.isArray(data) ? data : []
+    projects.value = list
     // 寫入快取
-    cachedProjects = data
+    cachedProjects = list
   } catch (err) {
     console.error('專案 API 載入失敗:', err)
     error.value = '無法載入專案資料，請確認後端伺服器是否正常運行。'
